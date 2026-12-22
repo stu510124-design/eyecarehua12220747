@@ -1,0 +1,1836 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>AI 智慧護眼與環境光自適應調光系統</title>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', Microsoft JhengHei, sans-serif;
+background: #f0f4f8; margin: 0; padding: 12px; color: #2c3e50;
+overflow-x: hidden; line-height: 1.4;
+}
+
+/* 雙層智慧調光與濾藍光防護層 */
+#dimmerDarkLayer {
+position: fixed; inset: 0;
+pointer-events: none; z-index: 9990;
+background-color: rgba(0, 0, 0, 0);
+transition: background-color 0.8s ease-in-out;
+}
+#blueLightWarmLayer {
+position: fixed; inset: 0;
+pointer-events: none; z-index: 9991;
+background-color: rgba(255, 165, 50, 0);
+transition: background-color 0.8s ease-in-out;
+}
+
+/* 距離小於 30cm 時螢幕四周「暖琥珀焦糖色」溫和呼吸提醒 */
+#edgeWarningBorder {
+position: fixed; inset: 0;
+pointer-events: none; z-index: 9995;
+opacity: 0;
+box-shadow: inset 0 0 28px 10px rgba(224, 128, 42, 0.62);
+border: 4px solid rgba(217, 119, 36, 0.85);
+transition: opacity 0.3s ease;
+}
+#edgeWarningBorder.active {
+opacity: 1;
+animation: edgePulse 1.6s infinite ease-in-out;
+}
+@keyframes edgePulse {
+0%, 100% { box-shadow: inset 0 0 22px 8px rgba(224, 128, 42, 0.50); border-color: rgba(217, 119, 36, 0.78); }
+50% { box-shadow: inset 0 0 36px 14px rgba(232, 138, 50, 0.78); border-color: rgba(230, 132, 42, 0.96); }
+}
+
+#edgeWarningTag {
+position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+background: rgba(254, 240, 218, 0.97); color: #7c3608;
+border: 1.5px solid rgba(217, 119, 36, 0.85);
+padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: bold;
+z-index: 9996; pointer-events: none; opacity: 0; transition: opacity 0.3s;
+max-width: 92vw; text-align: center;
+box-shadow: 0 3px 12px rgba(124, 54, 8, 0.18);
+}
+#edgeWarningTag.active { opacity: 1; }
+
+#careBanner {
+position: fixed; top: -120px; left: 50%; transform: translateX(-50%);
+width: 92%; max-width: 560px;
+background: #1a252f; color: #fff; padding: 12px 16px; border-radius: 16px;
+box-shadow: 0 6px 20px rgba(0,0,0,0.28); z-index: 9997;
+font-size: 13px; font-weight: bold; display: flex; align-items: center; justify-content: center; gap: 8px;
+transition: top 0.5s ease; text-align: center; line-height: 1.4; pointer-events: none;
+}
+#careBanner.show { top: 44px; }
+
+/* 連續使用 1 小時休息提醒小彈窗 */
+#hourlyModalBackdrop {
+position: fixed; inset: 0;
+background: rgba(0, 0, 0, 0.55); z-index: 10001;
+display: none; align-items: center; justify-content: center; padding: 16px;
+}
+#hourlyModalBackdrop.show { display: flex; }
+.hourly-modal {
+background: #fff; border-radius: 18px; padding: 22px 18px; max-width: 360px; width: 100%;
+text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.3);
+}
+.hourly-modal h3 { margin: 8px 0; color: #1a252f; font-size: 18px; }
+.hourly-modal p { color: #5a6c7d; font-size: 13.5px; line-height: 1.5; margin-bottom: 16px; }
+.modal-btns { display: flex; gap: 10px; }
+.modal-btns button { flex: 1; padding: 11px 8px; border-radius: 10px; font-size: 13.5px; }
+
+#envWarningAlert {
+display: none; max-width: 1280px; margin: 0 auto 12px auto;
+background: #fff3cd; border: 1px solid #ffeeba; color: #856404;
+padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 1.5;
+}
+
+#permHelpBox {
+display: none; margin-top: 10px; padding: 12px;
+background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px;
+color: #991b1b; font-size: 12.5px; line-height: 1.55;
+}
+
+.header { text-align: center; margin-bottom: 14px; padding: 0 4px; }
+.header h1 { margin: 0 0 6px 0; color: #1a252f; font-size: clamp(19px, 5vw, 26px); line-height: 1.3; }
+.header p { margin: 0; font-size: clamp(12px, 3.3vw, 14px); color: #5a6c7d; }
+
+.container { display: flex; flex-wrap: wrap; gap: 14px; max-width: 1280px; margin: auto; position: relative; z-index: 1; }
+.card { background: white; border-radius: 14px; padding: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.06); flex: 1 1 380px; width: 100%; min-width: 0; }
+.card h3 { margin: 0 0 12px 0; font-size: 16.5px; color: #1a252f; }
+
+.video-box {
+position: relative; width: 100%; min-height: 220px; max-height: 55vh;
+border-radius: 12px; overflow: hidden; background: #111;
+display: flex; align-items: center; justify-content: center;
+}
+.video-box video, .video-box canvas { width: 100%; height: auto; display: block; transform: scaleX(-1); }
+canvas#output_canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* 專供 Android / 電腦 PiP 使用的合成視訊元素 */
+#pip_video { position: fixed; width: 2px; height: 2px; opacity: 0.001; pointer-events: none; bottom: 0; right: 0; }
+
+.controls { margin-top: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+button {
+padding: 11px 10px; border: none; border-radius: 10px; font-size: 13.5px;
+cursor: pointer; font-weight: bold; transition: 0.2s; touch-action: manipulation;
+display: inline-flex; align-items: center; justify-content: center; text-align: center;
+line-height: 1.3; min-height: 44px; word-break: keep-all;
+}
+button:active { transform: scale(0.97); opacity: 0.92; }
+.btn-start { background: #27ae60; color: white; grid-column: span 2; font-size: 15px; }
+.btn-start:hover { background: #219150; }
+.btn-pause { background: #f39c12; color: white; grid-column: span 2; font-size: 15px; }
+.btn-pip { background: #2980b9; color: white; grid-column: span 2; font-size: 13.5px; }
+.btn-pip:hover { background: #2471a3; }
+.btn-save { background: #e67e22; color: white; }
+.btn-csv { background: #8e44ad; color: white; }
+.btn-clear-full { background: #95a5a6; color: white; grid-column: span 2; font-size: 13.5px; min-height: 40px; }
+.btn-clear-full:hover { background: #7f8c8d; }
+.btn-clear { background: #95a5a6; color: white; font-size: 12px; padding: 6px 10px; min-height: 32px; border-radius: 8px; flex-shrink: 0; }
+
+.lens-panel {
+margin-top: 10px; padding: 10px 12px;
+background: #eef6ff; border: 1px solid #bfdbfe; border-radius: 10px;
+display: flex; flex-direction: column; gap: 8px;
+font-size: 12.5px; color: #1e3a8a; font-weight: bold;
+}
+.lens-panel.ultrawide { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+.lens-top-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn-lens-toggle { background: #2563eb; color: #fff; padding: 6px 10px; font-size: 12px; border-radius: 8px; min-height: 32px; }
+.lens-panel.ultrawide .btn-lens-toggle { background: #d97706; }
+.calib-row {
+display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+padding-top: 8px; border-top: 1px dashed rgba(30, 58, 138, 0.25); font-size: 12px;
+}
+.calib-row input[type="range"] { flex: 1 1 85px; min-width: 75px; accent-color: #2563eb; margin: 0; }
+.btn-calib-30 { background: #0d9488; color: #fff; padding: 6px 9px; font-size: 11.5px; border-radius: 7px; min-height: 32px; }
+.btn-calib-reset { background: #64748b; color: #fff; padding: 6px 9px; font-size: 11.5px; border-radius: 7px; min-height: 32px; }
+
+.bg-badge {
+display: flex; align-items: center; gap: 6px;
+background: #e8f8f5; color: #117864; border: 1px solid #a3e4d7;
+padding: 8px 10px; border-radius: 8px; font-size: 12px; font-weight: bold;
+margin-top: 8px; width: 100%; line-height: 1.4;
+}
+
+.dimmer-panel {
+margin-top: 10px; padding: 12px; background: #fff8eb; border: 1px solid #f5cba7;
+border-radius: 10px; display: flex; flex-direction: column; gap: 8px;
+}
+.dimmer-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+.dimmer-status { font-size: 12.5px; font-weight: bold; color: #27ae60; line-height: 1.4; }
+.ambient-badge { display: inline-block; background: #2c3e50; color: #f1c40f; padding: 3px 8px; border-radius: 6px; font-size: 11.5px; }
+.demo-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.demo-row button { padding: 8px 6px; font-size: 12px; min-height: 36px; }
+
+.live-bar {
+display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px;
+background: #eef2f7; padding: 10px 12px; border-radius: 10px; margin-top: 12px;
+font-size: 13px; font-weight: bold;
+}
+.live-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.pose-row {
+display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
+font-size: 12px; color: #475569; margin-top: 6px; font-weight: bold;
+background: #f1f5f9; padding: 6px 10px; border-radius: 8px;
+}
+
+.dashboard-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.kpi-box { background: #f8fafc; padding: 12px 10px; border-radius: 10px; border-left: 4px solid #3498db; min-width: 0; }
+.kpi-title { font-size: 11.5px; color: #7f8c8d; font-weight: bold; }
+.kpi-val { font-size: clamp(17px, 4.5vw, 22px); font-weight: 800; margin: 4px 0; color: #2c3e50; word-break: break-word; }
+.kpi-sub { font-size: 11px; color: #95a5a6; line-height: 1.3; }
+.warning { border-left-color: #d97724 !important; background: #fef7ed !important; }
+.warning .kpi-val { color: #9a460b !important; }
+
+.table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 8px; border: 1px solid #edf2f7; }
+table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: 12px; }
+th, td { border-bottom: 1px solid #edf2f7; padding: 9px 6px; text-align: center; white-space: nowrap; }
+th { background: #f8fafc; color: #4a5568; font-weight: 700; }
+tr:last-child td { border-bottom: none; }
+.badge-ok { background: #d4edda; color: #155724; padding: 3px 8px; border-radius: 12px; font-size: 11px; }
+.badge-warn { background: #fde8c8; color: #7c3608; padding: 3px 8px; border-radius: 12px; font-size: 11px; }
+
+@media (max-width: 480px) {
+body { padding: 8px; }
+.card { padding: 14px 12px; border-radius: 12px; }
+.live-bar { font-size: 12.5px; padding: 9px 10px; }
+.btn-save, .btn-csv { font-size: 13px; padding: 10px 6px; }
+}
+</style>
+</head>
+<body>
+
+<div id="dimmerDarkLayer"></div>
+<div id="blueLightWarmLayer"></div>
+
+<div id="edgeWarningBorder"></div>
+<div id="edgeWarningTag">🍯 距離小於 30cm，請稍微拿遠一點喔</div>
+
+<div id="careBanner">💡 <span id="bannerText">智慧調光系統運作中</span></div>
+
+<!-- 連續使用 1 小時休息提醒小彈窗 -->
+<div id="hourlyModalBackdrop">
+<div class="hourly-modal">
+<div style="font-size: 40px;">⏰👁️</div>
+<h3>已連續使用 3C 產品滿 1 小時！</h3>
+<p>長時間近距離用眼容易造成睫狀肌痙攣與乾眼疲勞。<br>建議遵循 <b>20-20-20 護眼法則</b>：遠眺 6 公尺外景物至少 20 秒，讓雙眼徹底放鬆。</p>
+<div class="modal-btns">
+<button type="button" id="snoozeModalBtn" style="background:#95a5a6; color:white;">稍後再提醒</button>
+<button type="button" id="resetHourModalBtn" style="background:#27ae60; color:white;">✅ 我已休息</button>
+</div>
+</div>
+</div>
+
+<!-- 專供 Android / 電腦 PiP 使用的合成視訊 -->
+<video id="pip_video" autoplay playsinline webkit-playsinline muted></video>
+
+<div id="envWarningAlert"></div>
+
+<div class="header">
+<h1>👁️ AI 智慧護眼與環境光調光系統</h1>
+<p>跨裝置免校準 DFOV × 瞳距虹膜雙生物尺 × 3D 姿態補償</p>
+</div>
+
+<div class="container">
+<!-- 即時監測與環境光調光區 -->
+<div class="card">
+<h3>📷 即時視覺與環境光感測</h3>
+<div class="video-box" id="videoBox">
+<video id="webcam" autoplay playsinline webkit-playsinline muted></video>
+<canvas id="output_canvas"></canvas>
+</div>
+
+<div class="live-bar">
+<span>真實距離：<span id="liveDist" style="color:#2980b9;">-- cm</span></span>
+<span>眨眼：<span id="liveBpm" style="color:#27ae60;">-- 次/分</span></span>
+<span>環境光：<span id="liveLight" style="color:#d35400;">-- %</span></span>
+<span>本輪採樣：<span id="liveSessionSec" style="color:#8e44ad;">0 秒</span></span>
+</div>
+<div class="pose-row">
+<span>🧭 3D 姿態：<b id="livePose" style="color:#0d9488;">Pitch 0° / Yaw 0°</b></span>
+<span>連續使用：<span id="liveContinuousTime" style="color:#8e44ad;">00:00</span> / 60:00</span>
+</div>
+
+<!-- 跨裝置光學自適應與選用微調列 -->
+<div class="lens-panel" id="lensPanel">
+<div class="lens-top-row">
+<span id="lensStatusText">🌐 跨裝置通用光學模型：就緒（免校準）</span>
+<button type="button" class="btn-lens-toggle" id="toggleLensBtn">切換標準 / 廣角</button>
+</div>
+<div class="calib-row">
+<span>微調：<b id="calibScaleLabel">1.00x (通用自動)</b></span>
+<input type="range" id="calibSlider" min="0.60" max="1.60" step="0.02" value="1.00">
+<button type="button" class="btn-calib-30" id="calib30Btn" title="選用功能：僅特殊外接鏡頭需要時才使用">🎯 30cm微調</button>
+<button type="button" class="btn-calib-reset" id="calibResetBtn" title="恢復跨裝置全自動免校準模式">↺ 自動</button>
+</div>
+</div>
+
+<div class="bg-badge" id="bgModeBadge">
+🛡️ 背景執行引擎：待命（iOS／Android／電腦跨平台就緒）
+</div>
+
+<!-- 環境光＋疲勞度雙因子自動調光面板 -->
+<div class="dimmer-panel">
+<div class="dimmer-top">
+<label style="font-weight:bold; font-size:13px; cursor:pointer; display:flex; align-items:center; gap:5px;">
+<input type="checkbox" id="autoDimToggle" checked> 🔆 雙因子自動調光
+</label>
+<span class="ambient-badge" id="ambientEnvTag">環境：待測</span>
+</div>
+<div class="dimmer-status" id="dimmerStatusText">螢幕亮度：100% ｜ 濾藍光：0%（待機中）</div>
+<div class="demo-row">
+<button type="button" id="testEnvBtn" style="background:#f39c12; color:white;">🧪 模擬調光效果</button>
+<button type="button" id="testHourBtn" style="background:#8e44ad; color:white;">⏰ 模擬 1 小時提醒</button>
+</div>
+</div>
+
+<div class="controls">
+<button type="button" class="btn-start" id="startBtn">▶️ 開始監測（開啟前鏡頭）</button>
+<button type="button" class="btn-pip" id="pipBtn">🖼️ 開啟小螢幕模式（含過近警告顏色 & 60 分鐘提示）</button>
+<button type="button" class="btn-save" id="saveSessionBtn">💾 結算本次數據</button>
+<button type="button" class="btn-csv" id="csvBtn">📥 匯出 CSV 報表</button>
+<button type="button" class="btn-clear-full" id="clearAllBtnMain">🗑️ 清除所有紀錄（歸零重置）</button>
+</div>
+<p id="statusMsg" style="font-size: 13px; color: #27ae60; font-weight: bold; margin: 12px 0 0 0; line-height: 1.4;">✅ 系統已就緒！免校準直接點擊「▶️ 開始監測」即可精準測距。</p>
+<div id="permHelpBox"></div>
+</div>
+
+<!-- 長期統合統計儀表板 -->
+<div class="card">
+<div class="dashboard-header">
+<h3 style="margin:0;">📊 長期用眼健康統計總覽</h3>
+<button type="button" class="btn-clear" id="clearBtn">🗑️ 清除紀錄</button>
+</div>
+
+<div class="kpi-grid">
+<div class="kpi-box">
+<div class="kpi-title">累積總用眼時長</div>
+<div class="kpi-val" id="totalTimeKpi">0.0 分鐘</div>
+<div class="kpi-sub" id="sessionCountKpi">共計 0 次使用時段</div>
+</div>
+<div class="kpi-box" id="avgDistBox">
+<div class="kpi-title">長期平均觀看距離</div>
+<div class="kpi-val" id="avgDistKpi">-- cm</div>
+<div class="kpi-sub">安全標準：> 30 cm</div>
+</div>
+<div class="kpi-box" id="badPostureBox">
+<div class="kpi-title">過近 (<30cm) 佔比</div>
+<div class="kpi-val" id="tooCloseRatioKpi">0 %</div>
+<div class="kpi-sub">距離過近累計時間比例</div>
+</div>
+<div class="kpi-box" id="avgFatigueBox">
+<div class="kpi-title">平均眨眼與風險</div>
+<div class="kpi-val" id="avgBpmKpi">-- 次/分</div>
+<div class="kpi-sub" id="overallRiskSub">尚無足夠數據</div>
+</div>
+</div>
+
+<h4 style="margin: 10px 0 6px 0; font-size: 14px;">📈 各時段「平均距離」與「過近比例」趨勢</h4>
+<div style="position: relative; width: 100%; height: 210px;">
+<canvas id="summaryChart"></canvas>
+</div>
+
+<h4 style="margin: 16px 0 6px 0; font-size: 14px;">🗂️ 歷史時段統合紀錄表</h4>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>日期時段</th>
+<th>時長</th>
+<th>平均距離</th>
+<th>過近佔比</th>
+<th>平均眨眼</th>
+<th>平均光暗度</th>
+<th>綜合評估</th>
+</tr>
+</thead>
+<tbody id="summaryTable"></tbody>
+</table>
+</div>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" onerror="console.warn('Chart.js CDN 略過')"></script>
+
+<script>
+window.isMobileOrTabletDevice = function () {
+const ua = navigator.userAgent || "";
+const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+const isIPadOS = (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+return isMobileUA || isIPadOS;
+};
+
+window.EyeCareApp = {
+faceLandmarker: null,
+aiReady: false,
+useFallbackTracker: true,
+running: false,
+stream: null,
+wakeLock: null,
+bgWorker: null,
+isPipActive: false,
+pipStream: null,
+hourlyAlertActive: false,
+
+// 跨族群高穩定度人體生理比例尺（單位：cm）
+IPD_CM: 6.25, // 兩眼瞳孔中心距（lm[468] ↔ lm[473]），跨年齡性別高度集中
+IRIS_DIAMETER_CM: 1.17, // 角膜／虹膜恆定水平直徑（11.7 mm）
+OUTER_EYE_SPAN_CM: 9.0, // 備援外眼角寬度
+
+WARN_DIST_CM: 30,
+isUltraWideMode: false, // 僅在真實硬體輸出 0.5x 未裁切廣角或手動切換時啟用
+hardwareZoomFactor: 1.0, // 讀取瀏覽器實際變焦倍率（若有提供）
+lensDetectionReason: "通用對角視角模型 (DFOV)",
+userCalibrationMultiplier: 1.0,
+latestRawBaseDistCm: 0,
+headPitchDeg: 0,
+headYawDeg: 0,
+smoothedDistCm: 0,
+emaAlpha: 0.22,
+sessionSamples: 0,
+sessionDistSum: 0,
+sessionLightSum: 0,
+sessionTooCloseCount: 0,
+continuousUseSeconds: 0,
+hourlyAlertShownForCycle: false,
+blinkCount: 0,
+isBlinking: false,
+lastBlinkTimestamp: 0,
+earSmoothBuffer: [],
+lastSampleTime: 0,
+lastAppliedBrightness: 100,
+lastAppliedWarmth: 0,
+historySessions: []
+};
+
+// 建立專供 Android / 電腦 PiP 使用的合成畫布
+const pipCanvas = document.createElement("canvas");
+pipCanvas.width = 480;
+pipCanvas.height = 360;
+const pipCtx = pipCanvas.getContext("2d");
+
+// 清除舊版可能殘留的偏差校準值，確保一打開即為跨裝置通用免校準模式
+(function initUniversalCalibration() {
+try {
+localStorage.removeItem("eye_care_calib_multiplier");
+const savedV3 = parseFloat(localStorage.getItem("eye_care_calib_v3"));
+if (!isNaN(savedV3) && savedV3 >= 0.6 && savedV3 <= 1.6) {
+window.EyeCareApp.userCalibrationMultiplier = savedV3;
+}
+} catch (e) {}
+
+const val = window.EyeCareApp.userCalibrationMultiplier;
+const slider = document.getElementById("calibSlider");
+const label = document.getElementById("calibScaleLabel");
+if (slider) slider.value = val.toFixed(2);
+if (label) label.innerText = Math.abs(val - 1.0) < 0.005 ? "1.00x (通用自動)" : val.toFixed(2) + "x (自訂)";
+})();
+
+// 請求跨分頁瀏覽器通知權限
+window.requestBrowserNotificationPermission = function () {
+if ("Notification" in window && Notification.permission === "default") {
+try { Notification.requestPermission(); } catch (e) {}
+}
+};
+
+// 觸發 60 分鐘休息提醒
+window.triggerHourlyRestAlert = function (isTest) {
+window.EyeCareApp.hourlyAlertActive = true;
+document.getElementById("hourlyModalBackdrop").classList.add("show");
+
+if ("Notification" in window && Notification.permission === "granted") {
+try {
+const title = isTest ? "⏰ 測試：已連續使用滿 1 小時！" : "⏰ 已連續使用 3C 產品滿 1 小時！";
+const n = new Notification(title, {
+body: "請遵循 20-20-20 護眼法則：遠眺 6 公尺外景物至少 20 秒，讓雙眼放鬆。",
+requireInteraction: true,
+tag: "eye-care-hourly"
+});
+n.onclick = function () {
+window.focus();
+this.close();
+};
+} catch (e) {}
+}
+};
+
+function extractHeadPose(matrixData) {
+if (!matrixData || matrixData.length < 16) return null;
+const r00 = matrixData[0], r10 = matrixData[1], r20 = matrixData[2];
+const r21 = matrixData[6], r22 = matrixData[10];
+
+const sy = Math.sqrt(r00 * r00 + r10 * r10);
+const pitchRad = Math.atan2(r21, r22);
+const yawRad = Math.atan2(-r20, sy);
+
+return {
+pitchRad: pitchRad,
+yawRad: yawRad,
+pitchDeg: (pitchRad * 180) / Math.PI,
+yawDeg: (yawRad * 180) / Math.PI
+};
+}
+
+// 1. 網址環境自動診斷
+(function diagnoseEnvironment() {
+const alertBox = document.getElementById("envWarningAlert");
+const href = window.location.href || "";
+const protocol = window.location.protocol || "";
+const ua = navigator.userAgent || "";
+
+let messages = [];
+if (protocol === "file:") {
+messages.push("⚠️ 您目前是直接開啟本機 HTML 檔案（file://），瀏覽器會限制鏡頭權限。請透過 <b>https://</b> 網址開啟。");
+} else if (href.indexOf("github.com/") !== -1 && href.indexOf("github.io") === -1) {
+const match = href.match(/github\.com\/([^\/]+)\/([^\/]+)/);
+if (match) {
+const ghPagesUrl = "https://" + match[1] + ".github.io/" + match[2] + "/";
+messages.push("⚠️ 您目前開到的是 GitHub 原始碼頁面，而非網頁預覽網址！請點此前往正確網頁：<br><a href='" + ghPagesUrl + "' style='color:#0056b3; font-weight:bold; word-break:break-all;'>" + ghPagesUrl + "</a>");
+}
+}
+
+if (/Line\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(ua)) {
+messages.push("⚠️ 偵測到您正在使用 App 內建瀏覽器（LINE / FB / IG），會阻擋前鏡頭與報表匯出！請點擊右上角「<b>⋮</b>」選擇「<b>以 Safari / Chrome 開啟</b>」。");
+}
+
+if (messages.length > 0) {
+alertBox.innerHTML = messages.join("<br><br>") +
+"<div style='margin-top:8px;'><button type='button' id='copyCorrectUrlBtn' style='background:#856404; color:#fff; padding:6px 12px; font-size:12px; border-radius:6px; min-height:32px;'>📋 複製目前網址</button></div>";
+alertBox.style.display = "block";
+document.getElementById("copyCorrectUrlBtn").onclick = function () {
+const target = href;
+if (navigator.clipboard && navigator.clipboard.writeText) {
+navigator.clipboard.writeText(target).then(function () {
+alert("✅ 已複製網址！請開啟 Safari 或 Chrome 貼上。");
+}).catch(function () {
+prompt("請長按複製下方網址：", target);
+});
+} else {
+prompt("請長按複製下方網址：", target);
+}
+};
+}
+})();
+
+// 2. 全裝置小螢幕模式
+document.getElementById("pipBtn").onclick = async function () {
+const app = window.EyeCareApp;
+const webcamVideo = document.getElementById("webcam");
+const pipVideo = document.getElementById("pip_video");
+const ua = navigator.userAgent || "";
+const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+if (!app.stream) {
+alert("請先點擊「▶️ 開始監測」開啟前置攝影機，再啟動小螢幕模式！");
+return;
+}
+
+window.requestBrowserNotificationPermission();
+
+if (isIOS && typeof webcamVideo.webkitSetPresentationMode === "function") {
+try {
+const mode = webcamVideo.webkitPresentationMode;
+if (mode === "picture-in-picture") {
+webcamVideo.webkitSetPresentationMode("inline");
+app.isPipActive = false;
+this.innerText = "🖼️ 開啟小螢幕模式（含過近警告顏色 & 60 分鐘提示）";
+} else {
+webcamVideo.webkitSetPresentationMode("picture-in-picture");
+app.isPipActive = true;
+this.innerText = "❌ 關閉小螢幕模式（iOS 已懸浮）";
+document.getElementById("bgModeBadge").innerText = "🖼️ iOS 小螢幕已啟動：請允許上方通知權限，滿 60 分鐘會跳出提醒！";
+}
+} catch (err) {
+alert("iOS 無法啟動小螢幕：" + err.message + "\n請確認使用 Safari 並已開啟「開始監測」。");
+}
+return;
+}
+
+try {
+if (webcamVideo.videoWidth > 0 && webcamVideo.videoHeight > 0) {
+pipCanvas.width = webcamVideo.videoWidth;
+pipCanvas.height = webcamVideo.videoHeight;
+}
+if (!app.pipStream) {
+pipCtx.save();
+pipCtx.translate(pipCanvas.width, 0);
+pipCtx.scale(-1, 1);
+pipCtx.drawImage(webcamVideo, 0, 0, pipCanvas.width, pipCanvas.height);
+pipCtx.restore();
+
+app.pipStream = pipCanvas.captureStream(15);
+pipVideo.srcObject = app.pipStream;
+await pipVideo.play();
+} else if (pipVideo.paused) {
+await pipVideo.play();
+}
+
+if (document.pictureInPictureElement) {
+await document.exitPictureInPicture();
+app.isPipActive = false;
+this.innerText = "🖼️ 開啟小螢幕模式（含過近警告顏色 & 60 分鐘提示）";
+} else if (document.pictureInPictureEnabled && typeof pipVideo.requestPictureInPicture === "function") {
+pipVideo.disablePictureInPicture = false;
+await pipVideo.requestPictureInPicture();
+app.isPipActive = true;
+this.innerText = "❌ 關閉小螢幕模式（已懸浮）";
+document.getElementById("bgModeBadge").innerText = "🖼️ 小螢幕模式已啟動：瀏覽其他頁面時警告顏色與 60 分鐘提示會直接顯示在小螢幕上！";
+} else {
+alert("此瀏覽器不支援子母畫面功能，建議使用 Safari、Chrome 或 Edge 開啟。");
+}
+} catch (err) {
+alert("無法啟動小螢幕模式：" + err.message);
+}
+};
+
+document.getElementById("webcam").addEventListener("webkitpresentationmodechanged", function () {
+if (this.webkitPresentationMode !== "picture-in-picture") {
+window.EyeCareApp.isPipActive = false;
+document.getElementById("pipBtn").innerText = "🖼️ 開啟小螢幕模式（含過近警告顏色 & 60 分鐘提示）";
+if (window.EyeCareApp.running) {
+document.getElementById("bgModeBadge").innerText = "🟢 前景監測中（跨裝置免校準測距運作中）";
+}
+}
+});
+
+document.getElementById("pip_video").addEventListener("leavepictureinpicture", function () {
+window.EyeCareApp.isPipActive = false;
+document.getElementById("pipBtn").innerText = "🖼️ 開啟小螢幕模式（含過近警告顏色 & 60 分鐘提示）";
+if (window.EyeCareApp.running) {
+document.getElementById("bgModeBadge").innerText = "🟢 前景監測中（跨裝置免校準測距運作中）";
+}
+});
+
+// 3. 更新鏡頭視角 UI 與選用微調事件
+window.updateLensUI = function () {
+const app = window.EyeCareApp;
+const panel = document.getElementById("lensPanel");
+const textEl = document.getElementById("lensStatusText");
+if (app.isUltraWideMode) {
+panel.classList.add("ultrawide");
+textEl.innerText = "🔍 超廣角視角 (DFOV 104°)｜" + app.lensDetectionReason;
+} else {
+panel.classList.remove("ultrawide");
+const dfov = window.isMobileOrTabletDevice() ? "77°" : "73°";
+textEl.innerText = "🌐 標準對角視角 (DFOV " + dfov + ")｜" + app.lensDetectionReason;
+}
+};
+
+document.getElementById("toggleLensBtn").onclick = function () {
+const app = window.EyeCareApp;
+app.isUltraWideMode = !app.isUltraWideMode;
+app.lensDetectionReason = app.isUltraWideMode ? "手動超廣角" : "手動標準視角";
+app.smoothedDistCm = 0;
+app.userCalibrationMultiplier = 1.0;
+document.getElementById("calibSlider").value = "1.00";
+document.getElementById("calibScaleLabel").innerText = "1.00x (通用自動)";
+try { localStorage.removeItem("eye_care_calib_v3"); } catch (e) {}
+window.updateLensUI();
+};
+
+document.getElementById("calibSlider").oninput = function () {
+const val = parseFloat(this.value);
+window.EyeCareApp.userCalibrationMultiplier = val;
+window.EyeCareApp.smoothedDistCm = 0;
+const isDefault = Math.abs(val - 1.0) < 0.005;
+document.getElementById("calibScaleLabel").innerText = isDefault ? "1.00x (通用自動)" : val.toFixed(2) + "x (自訂)";
+try {
+if (isDefault) localStorage.removeItem("eye_care_calib_v3");
+else localStorage.setItem("eye_care_calib_v3", val.toFixed(2));
+} catch (e) {}
+};
+
+document.getElementById("calib30Btn").onclick = function () {
+const app = window.EyeCareApp;
+if (!app.running || app.smoothedDistCm <= 0) {
+alert("請先點擊「▶️ 開始監測」並讓鏡頭偵測到人臉後，再保持 30 公分距離按下此按鈕！");
+return;
+}
+const smoothedRawBase = app.smoothedDistCm / app.userCalibrationMultiplier;
+const newMultiplier = Math.max(0.60, Math.min(1.60, 30.0 / smoothedRawBase));
+app.userCalibrationMultiplier = newMultiplier;
+app.smoothedDistCm = 30.0;
+document.getElementById("calibSlider").value = newMultiplier.toFixed(2);
+document.getElementById("calibScaleLabel").innerText = newMultiplier.toFixed(2) + "x (自訂)";
+try { localStorage.setItem("eye_care_calib_v3", newMultiplier.toFixed(2)); } catch (e) {}
+alert("✅ 微調完成！已將目前距離設為 30.0 cm（係數 " + newMultiplier.toFixed(2) + "x）。");
+};
+
+document.getElementById("calibResetBtn").onclick = function () {
+const app = window.EyeCareApp;
+app.userCalibrationMultiplier = 1.0;
+app.smoothedDistCm = 0;
+document.getElementById("calibSlider").value = "1.00";
+document.getElementById("calibScaleLabel").innerText = "1.00x (通用自動)";
+try { localStorage.removeItem("eye_care_calib_v3"); } catch (e) {}
+};
+
+// 跨品牌光學偵測：不再因硬體名稱含 "Ultra Wide" 就誤縮焦距，而是依據真實變焦設定與串流比例判斷
+window.detectCameraOptics = async function (stream) {
+const app = window.EyeCareApp;
+if (!stream) return;
+const track = stream.getVideoTracks()[0];
+if (!track) return;
+
+let isTrueUltraWide = false;
+let hwZoom = 1.0;
+let reason = window.isMobileOrTabletDevice() ? "行動裝置自動適配" : "電腦鏡頭自動適配";
+
+if (typeof track.getSettings === "function") {
+try {
+const settings = track.getSettings();
+if (settings.width && settings.height) {
+reason += " " + settings.width + "×" + settings.height;
+}
+if (typeof settings.zoom === "number" && settings.zoom > 0) {
+if (settings.zoom <= 0.65) {
+isTrueUltraWide = true;
+reason = "硬體變焦 " + settings.zoom.toFixed(1) + "x";
+} else if (settings.zoom >= 1.1 && settings.zoom <= 2.5) {
+hwZoom = settings.zoom;
+reason = "硬體變焦 " + settings.zoom.toFixed(1) + "x";
+}
+}
+} catch (e) {}
+}
+
+app.isUltraWideMode = isTrueUltraWide;
+app.hardwareZoomFactor = hwZoom;
+app.lensDetectionReason = reason;
+window.updateLensUI();
+};
+
+try {
+window.EyeCareApp.historySessions = JSON.parse(localStorage.getItem("eye_care_history") || "[]");
+} catch (e) {
+window.EyeCareApp.historySessions = [];
+}
+
+(function initBackgroundWorker() {
+try {
+const workerCode = [
+"let timer = null;",
+"self.onmessage = function(e) {",
+" if (e.data === 'start') {",
+" if (timer) clearInterval(timer);",
+" timer = setInterval(function() { self.postMessage('tick'); }, 200);",
+" } else if (e.data === 'stop') {",
+" if (timer) clearInterval(timer);",
+" timer = null;",
+" }",
+"};"
+].join("\n");
+const blob = new Blob([workerCode], { type: "application/javascript" });
+window.EyeCareApp.bgWorker = new Worker(URL.createObjectURL(blob));
+} catch (err) {}
+})();
+
+window.requestScreenWakeLock = async function () {
+try {
+if ("wakeLock" in navigator && !window.EyeCareApp.wakeLock) {
+window.EyeCareApp.wakeLock = await navigator.wakeLock.request("screen");
+window.EyeCareApp.wakeLock.addEventListener("release", function () {
+window.EyeCareApp.wakeLock = null;
+});
+}
+} catch (e) {}
+};
+
+document.addEventListener("visibilitychange", function () {
+const badge = document.getElementById("bgModeBadge");
+if (!window.EyeCareApp.running) return;
+if (document.hidden) {
+badge.innerText = "🔄 視窗已隱藏：背景持續觀測與小螢幕警示運作中...";
+badge.style.background = "#fef9e7";
+badge.style.color = "#b7950b";
+} else {
+badge.innerText = "🟢 前景監測中（跨裝置免校準測距運作中）";
+badge.style.background = "#e8f8f5";
+badge.style.color = "#117864";
+window.requestScreenWakeLock();
+}
+});
+
+const lightCanvas = document.createElement("canvas");
+lightCanvas.width = 32;
+lightCanvas.height = 24;
+const lightCtx = lightCanvas.getContext("2d", { willReadFrequently: true });
+
+window.measureAmbientLight = function (videoEl) {
+if (!videoEl || videoEl.readyState < 2) return 50;
+lightCtx.drawImage(videoEl, 0, 0, 32, 24);
+const data = lightCtx.getImageData(0, 0, 32, 24).data;
+let totalLum = 0;
+for (let i = 0; i < data.length; i += 4) {
+totalLum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+}
+return Math.min(100, Math.max(0, Math.round((totalLum / (32 * 24) / 255) * 100)));
+};
+
+window.setEdgeWarning = function (isTooClose, distCm) {
+const borderEl = document.getElementById("edgeWarningBorder");
+const tagEl = document.getElementById("edgeWarningTag");
+if (isTooClose) {
+borderEl.classList.add("active");
+const modeTag = window.EyeCareApp.isUltraWideMode ? "[廣角] " : "";
+tagEl.innerText = "🍯 " + modeTag + "距離 " + distCm.toFixed(1) + " cm（小於 30cm），請稍微拿遠一點";
+tagEl.classList.add("active");
+} else {
+borderEl.classList.remove("active");
+tagEl.classList.remove("active");
+}
+};
+
+window.formatDurationClock = function (sec) {
+const hrs = Math.floor(sec / 3600);
+const mins = Math.floor((sec % 3600) / 60);
+const secs = sec % 60;
+if (hrs > 0) {
+return hrs + ":" + String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
+}
+return String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
+};
+
+window.applyLayers = function (brightness, warmth, statusText, statusColor, bannerMsg) {
+const app = window.EyeCareApp;
+const dimmerDarkLayer = document.getElementById("dimmerDarkLayer");
+const blueLightWarmLayer = document.getElementById("blueLightWarmLayer");
+const dimmerStatusText = document.getElementById("dimmerStatusText");
+const banner = document.getElementById("careBanner");
+const bannerText = document.getElementById("bannerText");
+
+if (brightness !== app.lastAppliedBrightness || warmth !== app.lastAppliedWarmth) {
+app.lastAppliedBrightness = brightness;
+app.lastAppliedWarmth = warmth;
+const darkAlpha = ((100 - brightness) / 100) * 0.85;
+dimmerDarkLayer.style.backgroundColor = "rgba(0, 0, 0, " + darkAlpha.toFixed(2) + ")";
+blueLightWarmLayer.style.backgroundColor = "rgba(255, 160, 40, " + (warmth / 100).toFixed(2) + ")";
+}
+dimmerStatusText.innerText = statusText;
+dimmerStatusText.style.color = statusColor;
+
+if (bannerMsg) {
+bannerText.innerText = bannerMsg;
+banner.classList.add("show");
+} else {
+banner.classList.remove("show");
+}
+};
+
+window.updateAdaptiveDisplay = function (ambientPercent, fatigueLevel, customBannerMsg) {
+const autoDimToggle = document.getElementById("autoDimToggle");
+const ambientEnvTag = document.getElementById("ambientEnvTag");
+let envLabel = "室內適中";
+let baseBrightness = 95;
+
+if (ambientPercent < 35) {
+envLabel = "昏暗環境";
+baseBrightness = 72;
+} else if (ambientPercent > 72) {
+envLabel = "強光環境";
+baseBrightness = 100;
+}
+ambientEnvTag.innerText = envLabel + " (" + ambientPercent + "%)";
+
+if (!autoDimToggle.checked) {
+window.applyLayers(100, 0, "自動調光已關閉（維持 100% 原始亮度）", "#7f8c8d", "");
+return;
+}
+
+let targetBrightness = baseBrightness;
+let warmFilterPercent = 0;
+let statusColor = "#27ae60";
+let alertMsg = customBannerMsg || "";
+
+if (fatigueLevel === 1) {
+targetBrightness = Math.max(55, baseBrightness - 12);
+warmFilterPercent = 12;
+statusColor = "#e67e22";
+if (!alertMsg) alertMsg = "🌙 [" + envLabel + "] 輕度疲勞，亮度調整為 " + targetBrightness + "% 並啟動濾藍光";
+} else if (fatigueLevel === 2) {
+targetBrightness = ambientPercent > 72 ? 85 : Math.max(50, baseBrightness - 22);
+warmFilterPercent = 22;
+statusColor = "#9a460b";
+if (!alertMsg) alertMsg = "🍯 [" + envLabel + "] 視覺疲勞度偏高，亮度柔和調降至 " + targetBrightness + "% 並加強護眼";
+}
+
+const statusText = "目標亮度：" + targetBrightness + "% ｜ 濾藍光：" + warmFilterPercent + "%（" + (fatigueLevel === 0 ? "環境自適應正常" : "疲勞防護介入中") + "）";
+window.applyLayers(targetBrightness, warmFilterPercent, statusText, statusColor, fatigueLevel > 0 ? alertMsg : "");
+};
+
+let summaryChart = null;
+function initChartIfReady() {
+if (!summaryChart && typeof window.Chart !== "undefined") {
+const chartCtx = document.getElementById("summaryChart").getContext("2d");
+summaryChart = new window.Chart(chartCtx, {
+type: "bar",
+data: {
+labels: [],
+datasets: [
+{ type: "line", label: "平均距離 (cm)", data: [], borderColor: "#2980b9", backgroundColor: "#2980b9", tension: 0.3, yAxisID: "y" },
+{ type: "bar", label: "過近佔比 (%)", data: [], backgroundColor: "rgba(217, 119, 36, 0.55)", borderRadius: 4, yAxisID: "y1" }
+]
+},
+options: {
+responsive: true,
+maintainAspectRatio: false,
+scales: {
+y: { type: "linear", position: "left", min: 15, max: 80 },
+y1: { type: "linear", position: "right", min: 0, max: 100, grid: { drawOnChartArea: false } }
+}
+}
+});
+}
+}
+
+window.renderDashboard = function () {
+initChartIfReady();
+const sessions = window.EyeCareApp.historySessions;
+const tbody = document.getElementById("summaryTable");
+if (sessions.length === 0) {
+tbody.innerHTML = '<tr><td colspan="7" style="color:#999; padding:16px 8px;">尚無歷史時段紀錄，開啟監測並按「結算本次數據」即可累積！</td></tr>';
+if (summaryChart) {
+summaryChart.data.labels = [];
+summaryChart.data.datasets[0].data = [];
+summaryChart.data.datasets[1].data = [];
+summaryChart.update();
+}
+return;
+}
+
+let totalSec = 0, weightedDist = 0, weightedCloseRatio = 0, weightedBpm = 0;
+sessions.forEach(function (s) {
+totalSec += s.durationSec;
+weightedDist += s.avgDist * s.durationSec;
+weightedCloseRatio += s.closeRatio * s.durationSec;
+weightedBpm += s.avgBpm * s.durationSec;
+});
+
+const totalMin = (totalSec / 60).toFixed(1);
+const overallDist = (weightedDist / totalSec).toFixed(1);
+const overallClose = Math.round(weightedCloseRatio / totalSec);
+const overallBpm = (weightedBpm / totalSec).toFixed(1);
+
+document.getElementById("totalTimeKpi").innerText = totalMin + " 分鐘";
+document.getElementById("sessionCountKpi").innerText = "共計 " + sessions.length + " 次時段";
+
+document.getElementById("avgDistKpi").innerText = overallDist + " cm";
+document.getElementById("avgDistBox").className = overallDist < 30 ? "kpi-box warning" : "kpi-box";
+
+document.getElementById("tooCloseRatioKpi").innerText = overallClose + " %";
+document.getElementById("badPostureBox").className = overallClose > 30 ? "kpi-box warning" : "kpi-box";
+
+document.getElementById("avgBpmKpi").innerText = overallBpm + " 次/分";
+const riskText = overallBpm < 8 ? "🍯 專注過度 (乾眼風險)" : (overallClose > 30 ? "🍯 距離偏近提醒" : "✅ 用眼習慣良好");
+document.getElementById("overallRiskSub").innerText = riskText;
+document.getElementById("avgFatigueBox").className = riskText.indexOf("🍯") !== -1 ? "kpi-box warning" : "kpi-box";
+
+if (summaryChart) {
+const recent = sessions.slice(-8);
+summaryChart.data.labels = recent.map(function (s) { return s.timeLabel; });
+summaryChart.data.datasets[0].data = recent.map(function (s) { return s.avgDist; });
+summaryChart.data.datasets[1].data = recent.map(function (s) { return s.closeRatio; });
+summaryChart.update();
+}
+
+tbody.innerHTML = sessions.slice(-6).reverse().map(function (s) {
+const badge = s.status === "良好" ? '<span class="badge-ok">良好</span>' : '<span class="badge-warn">' + s.status + '</span>';
+const durText = s.durationSec >= 60 ? (s.durationSec / 60).toFixed(1) + "分" : s.durationSec + "秒";
+const lightText = (typeof s.avgLight === "number") ? (s.avgLight + "%") : "--";
+return "<tr>" +
+"<td>" + s.dateStr + " " + s.timeLabel + "</td>" +
+"<td>" + durText + "</td>" +
+"<td><b>" + s.avgDist + "cm</b></td>" +
+"<td>" + s.closeRatio + "%</td>" +
+"<td>" + s.avgBpm + "次</td>" +
+"<td>" + lightText + "</td>" +
+"<td>" + badge + "</td>" +
+"</tr>";
+}).join("");
+};
+
+window.saveCurrentSession = function () {
+const app = window.EyeCareApp;
+if (app.sessionSamples === 0) return;
+const durationSec = app.sessionSamples;
+const avgDist = parseFloat((app.sessionDistSum / app.sessionSamples).toFixed(1));
+const avgLight = Math.round(app.sessionLightSum / app.sessionSamples);
+const closeRatio = Math.round((app.sessionTooCloseCount / app.sessionSamples) * 100);
+const avgBpm = parseFloat((app.blinkCount / Math.max(durationSec / 60, 0.1)).toFixed(1));
+
+let status = "良好";
+if (closeRatio > 30 && avgBpm < 8) status = "過近+乾眼風險";
+else if (closeRatio > 30) status = "距離偏近";
+else if (avgBpm < 8) status = "乾眼疲勞風險";
+else if (avgBpm > 28) status = "頻繁眨眼疲勞";
+
+const now = new Date();
+const dateStr = (now.getMonth() + 1) + "/" + now.getDate();
+const timeLabel = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+
+app.historySessions.push({ dateStr: dateStr, timeLabel: timeLabel, durationSec: durationSec, avgDist: avgDist, closeRatio: closeRatio, avgBpm: avgBpm, avgLight: avgLight, status: status });
+try {
+localStorage.setItem("eye_care_history", JSON.stringify(app.historySessions));
+} catch (e) {}
+
+app.sessionSamples = 0;
+app.sessionDistSum = 0;
+app.sessionLightSum = 0;
+app.sessionTooCloseCount = 0;
+app.blinkCount = 0;
+app.isBlinking = false;
+app.earSmoothBuffer.length = 0;
+app.smoothedDistCm = 0;
+app.lastSampleTime = Date.now();
+
+document.getElementById("liveSessionSec").innerText = "0 秒";
+document.getElementById("liveBpm").innerText = "0.0 次/分";
+
+window.renderDashboard();
+};
+
+function handleClearAllRecords() {
+if (confirm("確定要清除所有歷史統計紀錄並歸零重置嗎？")) {
+try {
+localStorage.removeItem("eye_care_history");
+} catch (e) {}
+
+const app = window.EyeCareApp;
+app.historySessions = [];
+app.sessionSamples = 0;
+app.sessionDistSum = 0;
+app.sessionLightSum = 0;
+app.sessionTooCloseCount = 0;
+app.continuousUseSeconds = 0;
+app.hourlyAlertShownForCycle = false;
+app.hourlyAlertActive = false;
+app.blinkCount = 0;
+app.isBlinking = false;
+app.earSmoothBuffer = [];
+app.smoothedDistCm = 0;
+app.lastSampleTime = Date.now();
+
+document.getElementById("liveSessionSec").innerText = "0 秒";
+document.getElementById("liveContinuousTime").innerText = "00:00";
+document.getElementById("liveBpm").innerText = "-- 次/分";
+document.getElementById("totalTimeKpi").innerText = "0.0 分鐘";
+document.getElementById("sessionCountKpi").innerText = "共計 0 次使用時段";
+document.getElementById("avgDistKpi").innerText = "-- cm";
+document.getElementById("tooCloseRatioKpi").innerText = "0 %";
+document.getElementById("avgBpmKpi").innerText = "-- 次/分";
+document.getElementById("overallRiskSub").innerText = "尚無足夠數據";
+document.getElementById("avgDistBox").className = "kpi-box";
+document.getElementById("badPostureBox").className = "kpi-box";
+document.getElementById("avgFatigueBox").className = "kpi-box";
+
+window.renderDashboard();
+}
+}
+
+document.getElementById("clearBtn").addEventListener("click", handleClearAllRecords);
+document.getElementById("clearAllBtnMain").addEventListener("click", handleClearAllRecords);
+
+window.renderDashboard();
+
+document.getElementById("testHourBtn").onclick = function () {
+window.requestBrowserNotificationPermission();
+window.triggerHourlyRestAlert(true);
+};
+document.getElementById("snoozeModalBtn").onclick = function () {
+window.EyeCareApp.hourlyAlertActive = false;
+document.getElementById("hourlyModalBackdrop").classList.remove("show");
+};
+document.getElementById("resetHourModalBtn").onclick = function () {
+window.EyeCareApp.continuousUseSeconds = 0;
+window.EyeCareApp.hourlyAlertShownForCycle = false;
+window.EyeCareApp.hourlyAlertActive = false;
+document.getElementById("liveContinuousTime").innerText = "00:00";
+document.getElementById("hourlyModalBackdrop").classList.remove("show");
+};
+
+document.getElementById("autoDimToggle").onchange = function () {
+if (!this.checked) {
+window.applyLayers(100, 0, "自動調光已關閉（維持 100% 原始亮度）", "#7f8c8d", "");
+}
+};
+
+let demoStep = 0;
+document.getElementById("testEnvBtn").onclick = function () {
+document.getElementById("autoDimToggle").checked = true;
+demoStep = (demoStep + 1) % 4;
+if (demoStep === 1) {
+window.updateAdaptiveDisplay(22, 0, "");
+document.getElementById("bannerText").innerText = "🧪 [模擬] 昏暗環境 (22%)：自動將亮度降至 72% 防止眩光";
+document.getElementById("careBanner").classList.add("show");
+} else if (demoStep === 2) {
+window.updateAdaptiveDisplay(22, 2, "🧪 [模擬] 昏暗＋高度疲勞：深度防護啟動（亮度 50% + 22% 濾藍光）");
+} else if (demoStep === 3) {
+window.updateAdaptiveDisplay(82, 2, "🧪 [模擬] 強光 (82%)＋高度疲勞：保留 85% 清晰度 ＋ 22% 抗藍光");
+} else {
+window.updateAdaptiveDisplay(55, 0, "");
+}
+};
+
+document.getElementById("saveSessionBtn").onclick = function () {
+const app = window.EyeCareApp;
+if (app.sessionSamples > 0) {
+window.saveCurrentSession();
+window.applyLayers(100, 0, "螢幕亮度：100%（已結算並進入新一輪監測）", "#27ae60", "");
+window.setEdgeWarning(false, 0);
+
+if (!app.running && app.stream) {
+app.running = true;
+app.lastSampleTime = Date.now();
+const startBtn = document.getElementById("startBtn");
+startBtn.innerText = "⏸️ 暫停監測";
+startBtn.className = "btn-pause";
+if (app.bgWorker) app.bgWorker.postMessage("start");
+if (window.startAIPredictionLoop) {
+window.startAIPredictionLoop();
+}
+}
+alert("✅ 本次數據已成功結算並加入統計總覽，已為您自動開啟新一輪即時監測！");
+} else {
+alert("目前還沒有收集到足夠的監測數據喔（請先啟動監測至少 1 秒）！");
+}
+};
+
+// 4. 跨平台報表匯出
+document.getElementById("csvBtn").onclick = async function () {
+const sessions = window.EyeCareApp.historySessions;
+if (sessions.length === 0) return alert("目前尚無統合數據可匯出（請先開啟監測並按「結算本次數據」）！");
+
+let csv = "\uFEFF日期,時段,累計秒數,平均觀看距離(cm),過近時間佔比(%),平均眨眼頻率(BPM),平均環境光暗度(%),綜合健康評估\n";
+sessions.forEach(function (s) {
+const lightText = (typeof s.avgLight === "number") ? (s.avgLight + "%") : "--";
+csv += s.dateStr + "," + s.timeLabel + "," + s.durationSec + "," + s.avgDist + "," + s.closeRatio + "%," + s.avgBpm + "," + lightText + "," + s.status + "\n";
+});
+
+const now = new Date();
+const fileName = "用眼健康報表_" + (now.getMonth() + 1) + "_" + now.getDate() + ".csv";
+const ua = navigator.userAgent || "";
+const isAndroid = /Android/i.test(ua);
+const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const csvBlob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+
+if (isIOS && navigator.share && typeof File !== "undefined") {
+try {
+const csvFile = new File([csvBlob], fileName, { type: "text/csv" });
+if (!navigator.canShare || navigator.canShare({ files: [csvFile] })) {
+await navigator.share({
+files: [csvFile],
+title: "長期用眼行為統合分析報表"
+});
+return;
+}
+} catch (shareErr) {
+if (shareErr && shareErr.name === "AbortError") return;
+}
+}
+
+let downloadTriggered = false;
+try {
+const blobUrl = URL.createObjectURL(csvBlob);
+const link = document.createElement("a");
+link.href = blobUrl;
+link.download = fileName;
+link.rel = "noopener";
+link.style.display = "none";
+document.body.appendChild(link);
+link.click();
+downloadTriggered = true;
+
+setTimeout(function () {
+document.body.removeChild(link);
+URL.revokeObjectURL(blobUrl);
+}, 3000);
+} catch (e) {
+downloadTriggered = false;
+}
+
+if (isAndroid) {
+let copied = false;
+if (navigator.clipboard && navigator.clipboard.writeText) {
+try {
+await navigator.clipboard.writeText(csv);
+copied = true;
+} catch (e) {}
+}
+
+if (downloadTriggered) {
+alert(
+"✅ 已嘗試下載「" + fileName + "」！\n" +
+"（請下拉手機通知欄或至「檔案管理 ＞ 下載」查看）" +
+(copied ? "\n\n📋 同時也已為您複製表格內容，若找不到檔案可直接貼上到試算表。" : "")
+);
+} else if (copied) {
+alert("📋 瀏覽器限制了直接下載，已改為複製完整報表內容！請開啟試算表或記事本貼上。");
+} else {
+prompt("請全選並複製下方報表內容（可貼到 Excel / Google 試算表）：", csv);
+}
+}
+};
+
+// 5. 跨廠牌跨型號通用距離估算引擎（對角線視角 DFOV ＋ 瞳孔中心距 IPD ＋ 虹膜恆定直徑）
+window.estimateViewingDistanceCm = function (ipdPx, eyeSpanPx, irisPx, frameW, frameH, poseInfo, smoothEAR) {
+const app = window.EyeCareApp;
+if ((ipdPx <= 5 && eyeSpanPx <= 8) || frameW <= 0 || frameH <= 0) return 0;
+
+// 1) 計算 3D 轉頭角度（Yaw）投影補償
+let yawCos = 1.0;
+if (poseInfo) {
+yawCos = Math.max(0.65, Math.cos(poseInfo.yawRad));
+}
+
+// 2) 使用「對角線視角 DFOV」計算等效焦距（自動適應 4:3 / 16:9 與直立 / 橫放，不受長寬比跳動影響）
+const diagPx = Math.hypot(frameW, frameH);
+let dfovDeg;
+if (app.isUltraWideMode) {
+dfovDeg = 104; // 真實未裁切 0.5x 超廣角
+} else if (window.isMobileOrTabletDevice()) {
+dfovDeg = 77; // 主流手機／平板（iPad、iPhone、Android）前鏡頭 WebRTC 標準裁切對角視角
+} else {
+dfovDeg = 73; // 主流筆電／桌機視訊鏡頭（MacBook、Windows、羅技等）標準對角視角
+}
+
+const halfRad = ((dfovDeg * Math.PI) / 180) / 2;
+const effectiveFocalPx = (diagPx / (2 * Math.tan(halfRad))) * app.hardwareZoomFactor;
+
+// 3) 主基準：瞳孔中心距（IPD = 6.25 cm，抗臉寬與眼型差異、高解析度低雜訊）
+let ipdDistCm = 0;
+if (ipdPx > 5) {
+const compensatedIpdPx = ipdPx / yawCos;
+ipdDistCm = (app.IPD_CM * effectiveFocalPx) / compensatedIpdPx;
+}
+
+// 4) 副基準：虹膜直徑（1.17 cm，僅在眼睛張開且解析度足夠時輕權重融合，用於微幅適配孩童／小臉）
+let irisDistCm = 0;
+if (irisPx >= 11 && smoothEAR > 0.22) {
+const compensatedIrisPx = irisPx / Math.max(0.82, yawCos);
+irisDistCm = (app.IRIS_DIAMETER_CM * effectiveFocalPx) / compensatedIrisPx;
+}
+
+// 5) 備援基準：外眼角距（僅在 MediaPipe 未就緒走膚色追蹤時使用）
+let fallbackDistCm = 0;
+if (eyeSpanPx > 8) {
+const compensatedEyeSpanPx = eyeSpanPx / yawCos;
+fallbackDistCm = (app.OUTER_EYE_SPAN_CM * effectiveFocalPx) / compensatedEyeSpanPx;
+}
+
+let baseDistCm = 0;
+if (ipdDistCm > 8 && ipdDistCm < 150) {
+if (irisDistCm > 8 && irisDistCm < 150 && Math.abs(irisDistCm - ipdDistCm) / ipdDistCm < 0.28) {
+// 80% 瞳距（極穩） + 20% 虹膜（適配個體瞳距微差）
+baseDistCm = ipdDistCm * 0.80 + irisDistCm * 0.20;
+} else {
+baseDistCm = ipdDistCm;
+}
+} else {
+baseDistCm = fallbackDistCm;
+}
+
+app.latestRawBaseDistCm = baseDistCm;
+return baseDistCm * app.userCalibrationMultiplier;
+};
+
+const fallbackCanvas = document.createElement("canvas");
+fallbackCanvas.width = 80;
+fallbackCanvas.height = 60;
+const fallbackCtx = fallbackCanvas.getContext("2d", { willReadFrequently: true });
+
+window.detectFaceFallback = function (videoEl, frameW, frameH) {
+if (!videoEl || videoEl.readyState < 2) return null;
+fallbackCtx.drawImage(videoEl, 0, 0, 80, 60);
+const imgData = fallbackCtx.getImageData(0, 0, 80, 60).data;
+let minX = 80, maxX = 0, minY = 60, maxY = 0, skinCount = 0;
+
+for (let y = 5; y < 55; y++) {
+for (let x = 10; x < 70; x++) {
+const idx = (y * 80 + x) * 4;
+const r = imgData[idx], g = imgData[idx + 1], b = imgData[idx + 2];
+if (r > 75 && g > 40 && b > 20 && r > g && r > b && Math.abs(r - g) > 12) {
+skinCount++;
+if (x < minX) minX = x;
+if (x > maxX) maxX = x;
+if (y < minY) minY = y;
+if (y > maxY) maxY = y;
+}
+}
+}
+if (skinCount < 35 || (maxX - minX) < 8) return null;
+const faceWidthRatio = (maxX - minX) / 80;
+const estEyeSpanPx = (faceWidthRatio * frameW) / 1.48;
+return {
+eyeSpanPx: estEyeSpanPx,
+box: {
+x: (minX / 80) * frameW,
+y: (minY / 60) * frameH,
+w: ((maxX - minX) / 80) * frameW,
+h: ((maxY - minY) / 60) * frameH
+}
+};
+};
+
+function calcDist(p1, p2) {
+return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+}
+
+function computeSingleEyeEAR(lm, indices, w, h) {
+const p = indices.map(function (i) { return { x: lm[i].x * w, y: lm[i].y * h }; });
+const horiz = calcDist(p[0], p[3]);
+if (horiz <= 1) return 0.30;
+return (calcDist(p[1], p[5]) + calcDist(p[2], p[4])) / (2.0 * horiz);
+}
+
+// 在 Canvas 上繪製「距離過近」模擬變暗遮罩與琥珀色漸層暈染警示
+function drawCloseWarningOnCanvas(targetCtx, w, h, distCm, warnDistCm) {
+if (distCm <= 0 || distCm >= warnDistCm) return;
+
+const closeness = Math.max(0, Math.min(1, (warnDistCm - distCm) / (warnDistCm - 12)));
+const pulse = 0.89 + 0.11 * Math.sin(performance.now() * 0.006);
+
+targetCtx.save();
+
+const dimAlpha = (0.14 + closeness * 0.46) * (0.94 + 0.06 * pulse);
+targetCtx.fillStyle = "rgba(32, 16, 4, " + dimAlpha.toFixed(3) + ")";
+targetCtx.fillRect(0, 0, w, h);
+
+const cx = w / 2;
+const cy = h / 2;
+const outerRadius = Math.hypot(cx, cy);
+const innerRadius = outerRadius * (0.58 - closeness * 0.34);
+
+const grad = targetCtx.createRadialGradient(cx, cy, innerRadius, cx, cy, outerRadius);
+const amberEdgeAlpha = Math.min(0.90, (0.35 + closeness * 0.55) * pulse);
+const amberMidAlpha = amberEdgeAlpha * 0.44;
+
+grad.addColorStop(0, "rgba(255, 191, 0, 0)");
+grad.addColorStop(0.55, "rgba(255, 175, 0, " + amberMidAlpha.toFixed(3) + ")");
+grad.addColorStop(1, "rgba(255, 191, 0, " + amberEdgeAlpha.toFixed(3) + ")");
+
+targetCtx.fillStyle = grad;
+targetCtx.fillRect(0, 0, w, h);
+
+targetCtx.strokeStyle = "rgba(255, 191, 0, " + Math.min(0.98, amberEdgeAlpha + 0.1).toFixed(3) + ")";
+targetCtx.lineWidth = Math.max(6, Math.min(w, h) * (0.022 + closeness * 0.018));
+targetCtx.strokeRect(0, 0, w, h);
+
+targetCtx.restore();
+}
+
+function updatePipCanvas(videoEl, isTooClose, distCm) {
+const app = window.EyeCareApp;
+const w = pipCanvas.width;
+const h = pipCanvas.height;
+
+if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+if (w !== videoEl.videoWidth || h !== videoEl.videoHeight) {
+pipCanvas.width = videoEl.videoWidth;
+pipCanvas.height = videoEl.videoHeight;
+}
+}
+const cw = pipCanvas.width;
+const ch = pipCanvas.height;
+
+pipCtx.save();
+pipCtx.translate(cw, 0);
+pipCtx.scale(-1, 1);
+pipCtx.drawImage(videoEl, 0, 0, cw, ch);
+pipCtx.restore();
+
+if (isTooClose) {
+drawCloseWarningOnCanvas(pipCtx, cw, ch, distCm, app.WARN_DIST_CM);
+
+pipCtx.save();
+const pillW = Math.min(cw * 0.82, 320);
+const pillH = Math.max(32, ch * 0.12);
+const pillX = (cw - pillW) / 2;
+const pillY = Math.max(10, ch * 0.05);
+pipCtx.fillStyle = "rgba(124, 54, 8, 0.88)";
+pipCtx.beginPath();
+pipCtx.roundRect ? pipCtx.roundRect(pillX, pillY, pillW, pillH, 16) : pipCtx.rect(pillX, pillY, pillW, pillH);
+pipCtx.fill();
+
+pipCtx.fillStyle = "#ffe082";
+pipCtx.font = "bold " + Math.max(14, Math.round(ch * 0.055)) + "px sans-serif";
+pipCtx.textAlign = "center";
+pipCtx.textBaseline = "middle";
+pipCtx.fillText("⚠️ 過近 " + distCm.toFixed(1) + " cm，請拿遠", cw / 2, pillY + pillH / 2);
+pipCtx.restore();
+}
+
+if (app.hourlyAlertActive) {
+pipCtx.save();
+pipCtx.fillStyle = "rgba(26, 37, 47, 0.88)";
+pipCtx.fillRect(0, 0, cw, ch);
+
+pipCtx.strokeStyle = "#f1c40f";
+pipCtx.lineWidth = Math.max(6, Math.min(cw, ch) * 0.025);
+pipCtx.strokeRect(8, 8, cw - 16, ch - 16);
+
+pipCtx.fillStyle = "#f1c40f";
+pipCtx.textAlign = "center";
+pipCtx.textBaseline = "middle";
+pipCtx.font = "bold " + Math.max(20, Math.round(ch * 0.085)) + "px sans-serif";
+pipCtx.fillText("⏰ 已滿 60 分鐘！", cw / 2, ch * 0.36);
+
+pipCtx.fillStyle = "#ffffff";
+pipCtx.font = "bold " + Math.max(15, Math.round(ch * 0.06)) + "px sans-serif";
+pipCtx.fillText("請遠眺 6 公尺外", cw / 2, ch * 0.54);
+pipCtx.fillText("休息 20 秒放鬆雙眼", cw / 2, ch * 0.66);
+
+pipCtx.fillStyle = "#a3e4d7";
+pipCtx.font = Math.max(12, Math.round(ch * 0.042)) + "px sans-serif";
+pipCtx.fillText("（回到護眼網頁可點擊關閉）", cw / 2, ch * 0.82);
+pipCtx.restore();
+}
+}
+
+(function initVisualTracker() {
+const app = window.EyeCareApp;
+const video = document.getElementById("webcam");
+const canvas = document.getElementById("output_canvas");
+const ctx = canvas.getContext("2d");
+const statusMsg = document.getElementById("statusMsg");
+const livePoseEl = document.getElementById("livePose");
+let loopRunning = false;
+let lastTimestampMs = 0;
+let isProcessingFrame = false;
+
+function processSingleFrame() {
+if (isProcessingFrame || !app.running) return;
+if (video.readyState >= 2 && video.videoWidth > 0) {
+isProcessingFrame = true;
+try {
+if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+canvas.width = video.videoWidth;
+canvas.height = video.videoHeight;
+}
+
+const perfNow = performance.now();
+if (perfNow <= lastTimestampMs) return;
+lastTimestampMs = perfNow;
+
+const w = canvas.width;
+const h = canvas.height;
+if (!document.hidden) {
+ctx.clearRect(0, 0, w, h);
+}
+
+let ipdPx = 0;
+let eyeSpanPx = 0;
+let irisPx = 0;
+let smoothEAR = 0.28;
+let currentBpm = 15.0;
+let faceDetected = false;
+let isLookingDown = false;
+let poseInfo = null;
+let isTooClose = false;
+let distCm = app.smoothedDistCm;
+
+if (!app.useFallbackTracker && app.faceLandmarker) {
+let results = null;
+try {
+results = app.faceLandmarker.detectForVideo(video, perfNow);
+} catch (detectErr) {}
+
+if (results && results.faceLandmarks && results.faceLandmarks.length > 0) {
+faceDetected = true;
+const lm = results.faceLandmarks[0];
+const rightEyeOuter = { x: lm[33].x * w, y: lm[33].y * h };
+const rightEyeInner = { x: lm[133].x * w, y: lm[133].y * h };
+const leftEyeInner = { x: lm[362].x * w, y: lm[362].y * h };
+const leftEyeOuter = { x: lm[263].x * w, y: lm[263].y * h };
+
+eyeSpanPx = calcDist(rightEyeOuter, leftEyeOuter);
+
+// 取得左右瞳孔中心與虹膜直徑
+let rPupil, lPupil;
+if (lm.length >= 478) {
+rPupil = { x: lm[468].x * w, y: lm[468].y * h };
+lPupil = { x: lm[473].x * w, y: lm[473].y * h };
+const rightIrisDiam = calcDist(
+{ x: lm[469].x * w, y: lm[469].y * h },
+{ x: lm[471].x * w, y: lm[471].y * h }
+);
+const leftIrisDiam = calcDist(
+{ x: lm[474].x * w, y: lm[474].y * h },
+{ x: lm[476].x * w, y: lm[476].y * h }
+);
+irisPx = (rightIrisDiam + leftIrisDiam) / 2.0;
+} else {
+rPupil = { x: (rightEyeOuter.x + rightEyeInner.x) / 2, y: (rightEyeOuter.y + rightEyeInner.y) / 2 };
+lPupil = { x: (leftEyeOuter.x + leftEyeInner.x) / 2, y: (leftEyeOuter.y + leftEyeInner.y) / 2 };
+}
+
+ipdPx = calcDist(rPupil, lPupil);
+
+if (results.facialTransformationMatrixes && results.facialTransformationMatrixes.length > 0) {
+poseInfo = extractHeadPose(results.facialTransformationMatrixes[0].data);
+if (poseInfo) {
+app.headPitchDeg = poseInfo.pitchDeg;
+app.headYawDeg = poseInfo.yawDeg;
+if (livePoseEl && !document.hidden) {
+const pStr = (poseInfo.pitchDeg >= 0 ? "+" : "") + Math.round(poseInfo.pitchDeg) + "°";
+const yStr = (poseInfo.yawDeg >= 0 ? "+" : "") + Math.round(poseInfo.yawDeg) + "°";
+livePoseEl.innerText = "Pitch " + pStr + " / Yaw " + yStr;
+}
+}
+}
+
+if (!document.hidden) {
+const eyeRadius = irisPx > 3 ? (irisPx * 0.52) : (calcDist(rightEyeOuter, rightEyeInner) * 0.36);
+
+ctx.strokeStyle = app.isUltraWideMode ? "#f59e0b" : "#2ecc71";
+ctx.lineWidth = Math.max(2, w * 0.004);
+ctx.beginPath();
+ctx.arc(rPupil.x, rPupil.y, eyeRadius, 0, 2 * Math.PI);
+ctx.stroke();
+ctx.beginPath();
+ctx.arc(lPupil.x, lPupil.y, eyeRadius, 0, 2 * Math.PI);
+ctx.stroke();
+
+ctx.strokeStyle = app.isUltraWideMode ? "rgba(245, 158, 11, 0.75)" : "rgba(46, 204, 113, 0.65)";
+ctx.lineWidth = 1.5;
+ctx.beginPath();
+ctx.moveTo(rPupil.x, rPupil.y);
+ctx.lineTo(lPupil.x, lPupil.y);
+ctx.stroke();
+}
+
+const leftEAR = computeSingleEyeEAR(lm, [362, 385, 387, 263, 373, 380], w, h);
+const rightEAR = computeSingleEyeEAR(lm, [33, 160, 158, 133, 153, 144], w, h);
+const rawAvgEAR = (leftEAR + rightEAR) / 2.0;
+
+app.earSmoothBuffer.push(rawAvgEAR);
+if (app.earSmoothBuffer.length > 3) app.earSmoothBuffer.shift();
+smoothEAR = app.earSmoothBuffer.reduce(function (a, b) { return a + b; }, 0) / app.earSmoothBuffer.length;
+
+const eyeMidY = (rightEyeOuter.y + leftEyeOuter.y) / 2.0;
+const noseTipY = lm[1].y * h;
+const noseToEyeRatio = (noseTipY - eyeMidY) / Math.max(eyeSpanPx, 1);
+
+let dynamicBlinkThreshold = 0.21;
+if (noseToEyeRatio > 0.45 || (poseInfo && poseInfo.pitchDeg > 15)) {
+isLookingDown = true;
+const pitchDrop = Math.min(0.065, (noseToEyeRatio - 0.45) * 0.35);
+dynamicBlinkThreshold = Math.max(0.145, 0.20 - pitchDrop);
+}
+
+const openReleaseThreshold = dynamicBlinkThreshold + 0.03;
+const nowMs = Date.now();
+
+if (smoothEAR < dynamicBlinkThreshold) {
+if (!app.isBlinking && (nowMs - app.lastBlinkTimestamp > 250)) {
+app.blinkCount++;
+app.isBlinking = true;
+app.lastBlinkTimestamp = nowMs;
+}
+} else if (smoothEAR > openReleaseThreshold) {
+app.isBlinking = false;
+}
+
+const effectiveWindowSec = Math.max(app.sessionSamples, 8);
+currentBpm = parseFloat((app.blinkCount / (effectiveWindowSec / 60)).toFixed(1));
+}
+} else {
+const fb = window.detectFaceFallback(video, w, h);
+if (fb) {
+faceDetected = true;
+eyeSpanPx = fb.eyeSpanPx;
+if (!document.hidden) {
+ctx.strokeStyle = app.isUltraWideMode ? "#f59e0b" : "#2ecc71";
+ctx.lineWidth = 2;
+ctx.strokeRect(fb.box.x, fb.box.y, fb.box.w, fb.box.h);
+}
+currentBpm = 14.0;
+}
+}
+
+const now = Date.now();
+if (faceDetected && (ipdPx > 5 || eyeSpanPx > 8)) {
+if (!document.hidden) {
+const bioNote = ipdPx > 5 ? "🌐 瞳距＋虹膜雙生物尺" : "基礎幾何追蹤";
+const gazeNote = isLookingDown ? "｜低頭抗誤判" : "";
+statusMsg.innerText = "🟢 即時追蹤中（" + bioNote + gazeNote + "）";
+statusMsg.style.color = "#27ae60";
+}
+
+const rawDistCm = window.estimateViewingDistanceCm(ipdPx, eyeSpanPx, irisPx, w, h, poseInfo, smoothEAR);
+if (rawDistCm > 5 && rawDistCm < 150) {
+if (app.smoothedDistCm <= 0) {
+app.smoothedDistCm = rawDistCm;
+} else {
+app.smoothedDistCm = app.emaAlpha * rawDistCm + (1 - app.emaAlpha) * app.smoothedDistCm;
+}
+}
+distCm = app.smoothedDistCm;
+
+isTooClose = distCm > 0 && distCm < app.WARN_DIST_CM;
+window.setEdgeWarning(isTooClose, distCm);
+
+if (!document.hidden && isTooClose) {
+drawCloseWarningOnCanvas(ctx, w, h, distCm, app.WARN_DIST_CM);
+}
+
+const liveDistEl = document.getElementById("liveDist");
+const distLabel = distCm.toFixed(1) + " cm" + (app.isUltraWideMode ? " (廣角)" : "");
+liveDistEl.innerText = distLabel;
+liveDistEl.style.color = isTooClose ? "#c26319" : "#2980b9";
+document.getElementById("liveBpm").innerText = currentBpm + " 次/分";
+
+if (now - app.lastSampleTime >= 1000) {
+app.sessionSamples++;
+app.continuousUseSeconds++;
+app.sessionDistSum += distCm;
+if (isTooClose) app.sessionTooCloseCount++;
+app.lastSampleTime = now;
+
+document.getElementById("liveSessionSec").innerText = app.sessionSamples + " 秒";
+document.getElementById("liveContinuousTime").innerText = window.formatDurationClock(app.continuousUseSeconds);
+
+if (app.continuousUseSeconds >= 3600 && !app.hourlyAlertShownForCycle) {
+app.hourlyAlertShownForCycle = true;
+window.triggerHourlyRestAlert(false);
+}
+
+const ambientPercent = window.measureAmbientLight(video);
+app.sessionLightSum += ambientPercent;
+document.getElementById("liveLight").innerText = ambientPercent + " %";
+
+let fatigueLevel = 0;
+if (app.sessionSamples >= 10) {
+if (currentBpm < 6 || currentBpm > 30 || (isTooClose && currentBpm < 9)) {
+fatigueLevel = 2;
+} else if (currentBpm < 10 || isTooClose) {
+fatigueLevel = 1;
+}
+}
+
+window.updateAdaptiveDisplay(ambientPercent, fatigueLevel, "");
+
+if (app.sessionSamples >= 120) {
+window.saveCurrentSession();
+}
+}
+} else {
+window.setEdgeWarning(false, 0);
+if (!document.hidden) {
+statusMsg.innerText = "📷 鏡頭運作中，請將臉部對準畫面中央...";
+statusMsg.style.color = "#2980b9";
+}
+}
+
+if (app.isPipActive && app.pipStream) {
+updatePipCanvas(video, isTooClose, distCm);
+}
+} finally {
+isProcessingFrame = false;
+}
+}
+}
+
+if (app.bgWorker) {
+app.bgWorker.onmessage = function (e) {
+if (e.data === "tick" && document.hidden && app.running) {
+processSingleFrame();
+}
+};
+}
+
+window.startAIPredictionLoop = function () {
+if (loopRunning) return;
+loopRunning = true;
+
+function predictWebcam() {
+if (!app.running) {
+loopRunning = false;
+return;
+}
+if (!document.hidden) {
+processSingleFrame();
+}
+requestAnimationFrame(predictWebcam);
+}
+predictWebcam();
+};
+
+(async function loadMediaPipeInBackground() {
+const cdnList = [
+"https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3",
+"https://unpkg.com/@mediapipe/tasks-vision@0.10.3"
+];
+for (let i = 0; i < cdnList.length; i++) {
+try {
+const mod = await import(cdnList[i]);
+const visionModule = mod.FilesetResolver ? mod : mod.default;
+if (!visionModule || !visionModule.FilesetResolver) continue;
+
+const filesetResolver = await visionModule.FilesetResolver.forVisionTasks(
+"https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm"
+);
+app.faceLandmarker = await visionModule.FaceLandmarker.createFromOptions(filesetResolver, {
+baseOptions: {
+modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+delegate: "GPU"
+},
+runningMode: "VIDEO",
+numFaces: 1,
+outputFacialTransformationMatrixes: true
+});
+app.useFallbackTracker = false;
+app.aiReady = true;
+break;
+} catch (err) {}
+}
+})();
+})();
+
+// 多層次兼容請求前鏡頭（優先 720p 提升瞳距與虹膜精準度，不支援自動降級）
+async function requestFrontCameraWithFallback() {
+if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+const legacyGetUserMedia = navigator.getUserMedia || navigator.webkitGetUserMedia || navigator.mozGetUserMedia;
+if (legacyGetUserMedia) {
+return new Promise(function (resolve, reject) {
+legacyGetUserMedia.call(navigator, { video: true, audio: false }, resolve, reject);
+});
+}
+throw new Error("SECURE_CONTEXT_REQUIRED");
+}
+
+const constraintsList = [
+{ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+{ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false },
+{ video: { facingMode: "user" }, audio: false },
+{ video: true, audio: false }
+];
+
+let lastErr = null;
+for (let i = 0; i < constraintsList.length; i++) {
+try {
+return await navigator.mediaDevices.getUserMedia(constraintsList[i]);
+} catch (err) {
+lastErr = err;
+if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+throw err;
+}
+}
+}
+throw lastErr || new Error("無法取得攝影機串流");
+}
+
+function showCameraPermissionGuide(err) {
+const helpBox = document.getElementById("permHelpBox");
+const errName = (err && err.name) ? err.name : "";
+const errMsg = (err && err.message) ? err.message : String(err);
+
+let title = "❌ 無法開啟前鏡頭（" + (errName || "權限受限") + "）";
+let steps = "";
+
+if (errMsg === "SECURE_CONTEXT_REQUIRED" || window.location.protocol !== "https:") {
+title = "🔒 瀏覽器要求必須在 HTTPS 安全網址下才能開啟相機";
+steps = "請確認網址列開頭為 <b>https://</b>（不可用 file:// 本機檔案或 http:// 開啟）。";
+} else if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+title = "🚫 相機權限被瀏覽器或系統拒絕";
+steps =
+"<b>請依您的裝置開啟權限後再按一次「開始監測」：</b><br>" +
+"• <b>iPhone / iPad (Safari)：</b>點網址列左側「<b>大小</b>」→「<b>網站設定</b>」→ 將「<b>相機</b>」改為「<b>允許</b>」。<br>" +
+"• <b>Android (Chrome)：</b>點網址列左側「<b>鎖頭 / 設定圖示</b>」→「<b>權限</b>」→ 開啟「<b>相機</b>」。<br>" +
+"• <b>電腦 (Chrome / Edge)：</b>點網址列左側「<b>鎖頭 / 調整圖示</b>」→ 開啟「<b>相機</b>」並重新整理網頁。";
+} else if (errName === "NotReadableError" || errName === "TrackStartError") {
+title = "📷 前鏡頭目前正被其他 App 佔用中";
+steps = "請先關閉正在使用視訊鏡頭的程式（如 LINE 通話、Zoom、相機 App），再按下方重試按鈕。";
+} else {
+steps = "詳細訊息：" + errMsg + "<br>請確認使用 Safari 或 Chrome 瀏覽器開啟，並允許存取相機。";
+}
+
+helpBox.innerHTML =
+"<div style='font-weight:bold; font-size:13.5px; margin-bottom:6px;'>" + title + "</div>" +
+"<div>" + steps + "</div>" +
+"<div style='margin-top:8px; display:flex; gap:8px;'>" +
+"<button type='button' id='retryCamBtn' style='background:#dc2626; color:#fff; padding:6px 12px; font-size:12px; border-radius:6px; min-height:34px;'>🔄 重新請求</button>" +
+"<button type='button' id='reloadPageBtn' style='background:#475569; color:#fff; padding:6px 12px; font-size:12px; border-radius:6px; min-height:34px;'>↻ 重新整理</button>" +
+"</div>";
+helpBox.style.display = "block";
+
+document.getElementById("retryCamBtn").onclick = function () {
+helpBox.style.display = "none";
+document.getElementById("startBtn").click();
+};
+document.getElementById("reloadPageBtn").onclick = function () {
+window.location.reload();
+};
+}
+
+// 開啟攝影機按鈕
+document.getElementById("startBtn").onclick = async function () {
+const app = window.EyeCareApp;
+const video = document.getElementById("webcam");
+const statusMsg = document.getElementById("statusMsg");
+const helpBox = document.getElementById("permHelpBox");
+
+if (!app.running) {
+helpBox.style.display = "none";
+statusMsg.innerText = "⏳ 正在請求前置攝影機權限，若跳出視窗請點選「允許」...";
+statusMsg.style.color = "#e67e22";
+
+window.requestBrowserNotificationPermission();
+
+try {
+if (!app.stream) {
+app.stream = await requestFrontCameraWithFallback();
+
+video.setAttribute("playsinline", "true");
+video.setAttribute("webkit-playsinline", "true");
+video.muted = true;
+video.srcObject = app.stream;
+
+await new Promise(function (resolve) {
+if (video.readyState >= 2) return resolve();
+video.onloadedmetadata = function () { resolve(); };
+});
+
+await window.detectCameraOptics(app.stream);
+}
+if (video.paused) {
+await video.play();
+}
+
+app.running = true;
+app.lastSampleTime = Date.now();
+this.innerText = "⏸️ 暫停監測";
+this.className = "btn-pause";
+document.getElementById("bgModeBadge").innerText = "🟢 前景監測中（跨裝置免校準測距運作中）";
+statusMsg.innerText = "🟢 前鏡頭已開啟！正在啟動跨裝置瞳距測距...";
+statusMsg.style.color = "#27ae60";
+
+window.requestScreenWakeLock();
+if (app.bgWorker) app.bgWorker.postMessage("start");
+
+if (window.startAIPredictionLoop) {
+window.startAIPredictionLoop();
+}
+} catch (err) {
+statusMsg.innerHTML = '<span style="color:#e74c3c;">❌ 無法開啟前鏡頭，請參考下方權限開啟步驟：</span>';
+showCameraPermissionGuide(err);
+}
+} else {
+app.running = false;
+if (app.bgWorker) app.bgWorker.postMessage("stop");
+window.setEdgeWarning(false, 0);
+this.innerText = "▶️ 繼續監測";
+this.className = "btn-start";
+document.getElementById("bgModeBadge").innerText = "⏸️ 已暫停監測";
+statusMsg.innerText = "⏸️ 已暫停監測（可隨時按繼續，或點擊「結算」儲存進度）。";
+statusMsg.style.color = "#666";
+}
+};
+</script>
+</body>
+</html>
